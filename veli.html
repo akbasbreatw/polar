@@ -1097,7 +1097,7 @@
                 '</div>' +
                 '<span class="status-badge ' + cls + '">' + esc(t.durum) + '</span>' +
               '</div>' +
-              '<div class="task-title">' + esc(t.gorev) + '</div>' +
+              '<div class="task-title">' + esc(String(t.gorev || '').split(/\s*\|\s*Video\s*:/i)[0].replace(/https?:\/\/[^\s<>()\[\]]+/g, '').trim()) + '</div>' +
               (t.sayfa ? '<div class="task-page">Kapsam: ' + esc(t.sayfa) + '</div>' : '') +
               (stats.length ? '<div class="task-stats">' + stats.join('') + '</div>' : '') +
             '</article>';

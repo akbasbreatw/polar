@@ -175,6 +175,31 @@
     .stepper input.dyb-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     .task-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
+    /* Dedicated YouTube Video Action Buttons */
+    .video-links-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+    .video-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 12px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.34);
+      color: #fca5a5; font-size: 11.5px; font-weight: 800;
+      text-decoration: none; cursor: pointer;
+      transition: transform 0.18s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .video-btn:hover { background: rgba(239, 68, 68, 0.24); border-color: rgba(239, 68, 68, 0.55); transform: translateY(-1px); }
+    .video-btn:active { transform: scale(0.97); }
+    .video-btn svg { width: 14px; height: 14px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2.2; }
+    body[data-tone="light"] .video-btn {
+      background: rgba(220, 38, 38, 0.09);
+      border-color: rgba(220, 38, 38, 0.28);
+      color: #b91c1c;
+    }
+    body[data-tone="light"] .video-btn:hover {
+      background: rgba(220, 38, 38, 0.16);
+      border-color: rgba(220, 38, 38, 0.45);
+    }
+
+
     .f-in {
       background: var(--input-bg); color: var(--text-main); border: 1px solid var(--card-border);
       border-radius: 14px; padding: 9px 12px; font-size: 12px; font-family: inherit; outline: none;
@@ -1438,6 +1463,58 @@
       } catch (err) { $('view-root').innerHTML = '<div class="glass empty">Görünüm hatası: ' + esc(err.message || err) + '</div>'; }
     }
 
+    function extractVideos(rawGorev, rawSayfa, rawVideo) {
+      const vids = [];
+      const seen = new Set();
+      const parseSource = (src, allowPrefixLabel) => {
+        const str = String(src || '');
+        const split = str.split(/\s*\|\s*Video\s*:\s*/i);
+        const cleanBase = split[0].trim();
+        const videoSegment = split.length > 1 ? split.slice(1).join(' | ') : '';
+        const target = videoSegment || str;
+        const urlRe = /https?:\/\/[^\s<>()\[\]]+/g;
+        const matches = [...target.matchAll(urlRe)];
+        matches.forEach((m, idx) => {
+          const url = m[0].replace(/[.,;)\]]+$/, '');
+          if (seen.has(url)) return;
+          seen.add(url);
+          let label = 'Konu Anlatım Videosu';
+          if (allowPrefixLabel && videoSegment) {
+            const prevEnd = idx > 0 ? matches[idx - 1].index + matches[idx - 1][0].length : 0;
+            let pref = target.slice(prevEnd, m.index).replace(/^[\s·|•,;—–\-:()\[\]]+|[\s·|•,;—–\-:()\[\]]+$/g, '');
+            pref = pref.replace(/^(Video|YouTube)\s*[:—–\-]?\s*/i, '').trim();
+            if (pref && pref.length <= 36) {
+              label = 'Konu Anlatım Videosu • ' + pref;
+            }
+          }
+          vids.push({ url, label });
+        });
+        const cleaned = cleanBase.replace(/https?:\/\/[^\s<>()\[\]]+/g, '').replace(/\s*\|\s*$/g, '').replace(/\s{2,}/g, ' ').trim();
+        return cleaned;
+      };
+      const cleanGorev = parseSource(rawGorev, true);
+      const cleanSayfa = parseSource(rawSayfa, true);
+      if (rawVideo) parseSource('| Video: ' + rawVideo, true);
+      if (vids.length > 1) {
+        let genericCount = 0;
+        vids.forEach((v) => {
+          if (v.label === 'Konu Anlatım Videosu') {
+            genericCount += 1;
+            v.label = 'Konu Anlatım Videosu ' + genericCount;
+          }
+        });
+      }
+      return { cleanGorev, cleanSayfa, videos: vids };
+    }
+
+    function renderVideoButtons(videos) {
+      if (!videos || !videos.length) return '';
+      const playSvg = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>';
+      return '<div class="video-links-row">' + videos.map((v) =>
+        `<a class="video-btn" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${playSvg}<span>${esc(v.label)}</span></a>`
+      ).join('') + '</div>';
+    }
+
     function renderProgram() {
       const p = S.data.program || [];
       const days = []; p.forEach((t) => { if (t.gun && !days.includes(t.gun)) days.push(t.gun); });
@@ -1492,6 +1569,8 @@
               </div>
             </div>`;
 
+        const parsed = extractVideos(t.gorev, t.sayfa, t.video);
+        const videoBtnsHtml = renderVideoButtons(parsed.videos);
         return `<div class="glass item-card ${done?'done':''}" data-row="${t.rowIndex}" data-konu="${isKonu?'1':'0'}">
           <div class="row-between">
             <div>
@@ -1499,8 +1578,9 @@
                 <span class="badge ${badgeCls(t.ders)}">${esc(t.ders)}</span>
                 ${t.saat?`<span class="sub" style="margin:0">${IC.clock}${esc(t.saat)}</span>`:''}
               </div>
-              <div class="title">${esc(t.gorev)}</div>
-              ${t.sayfa?`<div class="sub">${IC.file}${esc(t.sayfa)}</div>`:''}
+              <div class="title">${esc(parsed.cleanGorev)}</div>
+              ${parsed.cleanSayfa?`<div class="sub">${IC.file}${esc(parsed.cleanSayfa)}</div>`:''}
+              ${videoBtnsHtml}
             </div>
             <div class="net-box"><div class="net-lbl">${isKonu?'Süre':'Net'}</div><div class="net-val">${esc(net)}</div></div>
           </div>
@@ -1509,7 +1589,7 @@
             <div class="task-actions">
               <select class="f-in status-sel in-st">${STATUS_OPTS.map((o) => `<option value="${esc(o)}" ${curStatus===o?'selected':''}>${esc(o)}</option>`).join('')}</select>
               ${!isKonu ? `<label class="sure-pill" title="Video / Çalışma Süresi (dakika)">${IC.timer}<input type="number" inputmode="numeric" min="0" class="dyb-in in-sure" value="${esc(sureVal)}" placeholder="0" /><span>dakika</span></label>` : ''}
-              <button type="button" class="pill-btn" style="height:34px;padding:0 11px" data-focus-task="${esc(t.ders + ' — ' + t.gorev)}" data-focus-row="${t.rowIndex}" title="Sayaçta Başlat">${IC.play}Sayaç</button>
+              <button type="button" class="pill-btn" style="height:34px;padding:0 11px" data-focus-task="${esc(t.ders + ' — ' + parsed.cleanGorev)}" data-focus-row="${t.rowIndex}" title="Sayaçta Başlat">${IC.play}Sayaç</button>
               <button type="button" class="accent-btn" style="height:34px;padding:0 14px" data-save-task="${t.rowIndex}">Kaydet</button>
             </div>
           </div>
@@ -1619,8 +1699,7 @@
                 <span class="badge ${badgeCls(t.ders)}">${esc(t.ders)}</span>
                 <span style="font-size:11px;color:var(--text-muted);font-weight:700">${esc(t.saat || '')}</span>
               </div>
-              <div style="font-size:13.5px;font-weight:700;line-height:1.35">${esc(t.gorev)}</div>
-              ${t.sayfa ? `<div style="font-size:11.5px;color:var(--text-muted);line-height:1.35">${esc(t.sayfa)}</div>` : ''}
+              ${(() => { const pv = extractVideos(t.gorev, t.sayfa, t.video); return `<div style="font-size:13.5px;font-weight:700;line-height:1.35">${esc(pv.cleanGorev)}</div>${pv.cleanSayfa ? `<div style="font-size:11.5px;color:var(--text-muted);line-height:1.35">${esc(pv.cleanSayfa)}</div>` : ''}${renderVideoButtons(pv.videos)}`; })()}
             </div>`).join('') || '<div style="font-size:12px;color:var(--text-muted);padding:12px 4px;text-align:center">Buraya kart bırakabilirsin</div>'}
           </div>`;
         }).join('')}</div>`;

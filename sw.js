@@ -1,4 +1,4 @@
-const CACHE_NAME = 'polar-pwa-v11';
+const CACHE_NAME = 'polar-pwa-v12';
 const SHELL_FILES = ['./', './index.html', './veli.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
